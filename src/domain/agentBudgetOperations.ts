@@ -10,6 +10,7 @@ export const AGENT_BUDGET_OPERATIONS = [
   "capture_browser_scenario",
   "decode_android_resources",
   "decode_interface_builder",
+  "diff_objects_with_objdiff",
   "extract_artifact",
   "frida_session_status",
   "gdb_console",

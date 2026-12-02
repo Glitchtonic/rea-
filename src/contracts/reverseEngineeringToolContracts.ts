@@ -1,5 +1,7 @@
 import { commandObservationSchema } from "../domain/commandObservation.js";
 import { objdumpSummaryViewResultSchema } from "../domain/analysisView/summarySchemas/objdumpSummarySchema.js";
+import { objdiffSummaryViewResultSchema } from "../domain/analysisView/summarySchemas/objdiffSummarySchema.js";
+import { objdiffInputSchema } from "../domain/objdiff.js";
 
 import {
   objdumpInputSchema,
@@ -38,6 +40,40 @@ export const REVERSE_ENGINEERING_TOOL_CONTRACTS = [
       {
         title: "List advertised BFD targets",
         input: { operation: "architectures" },
+      },
+    ],
+  },
+  {
+    name: "diff_objects_with_objdiff",
+    cli: true,
+    ...toolContractMetadata(
+      "diff_objects_with_objdiff",
+      toolEffects({
+        mutatesSession: true,
+        launchesProcess: true,
+      }),
+    ),
+    kind: "native-provider",
+    description:
+      "Compare relocatable object files (ELF .o, COFF .obj; never a linked executable) with caller-selected objdiff-cli for matching decompilation: what the original code for one source file compiles to against what current source compiles to. operation diff compares target_path (expected) with base_path and returns objdiff's JSON for every symbol, with per-symbol match percent and aligned instruction rows; without base_path the target is listed alone. project_diff does the same for one unit of an objdiff.json project; report returns the project's progress report; report_changes compares two saved reports; version prints the banner. REA never runs a project's build: objects must already exist, and a project's objects are read by objdiff and not bound to Evidence. options passes allowlisted objdiff settings, such as mips.instrCategory r5900 for PS2. objdiff's stdout is authoritative and Evidence binds the target and base (or objdiff.json, or both reports) by SHA-256 before and after. Omitted detail returns Evidence within the agent result budget, else the retained summary; summary parses the output into the worst-first symbol or unit table and retains it, so inspect_analysis_view can page symbols, units or one symbol's instruction rows (view kind objdiff) via parent_evidence_id. command_timeout_ms bounds each phase; max_output_bytes independently bounds combined output (16 MiB default); both apply next call without restart.",
+    inputSchema: objdiffInputSchema,
+    outputSchema: analysisDetailOutputSchemaOf(
+      commandObservationSchema,
+      objdiffSummaryViewResultSchema,
+    ),
+    examples: [
+      {
+        title: "Diff what the source compiles to against the original",
+        input: {
+          operation: "diff",
+          target_path: "/work/build/target/player.o",
+          base_path: "/work/build/base/player.o",
+          options: { "mips.instrCategory": "r5900" },
+        },
+      },
+      {
+        title: "Report a project's progress",
+        input: { operation: "report", project_dir: "/work/decomp" },
       },
     ],
   },

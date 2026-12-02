@@ -145,11 +145,14 @@ export interface AnalysisSettingsToolOptions {
   readonly delivery: ToolResultDelivery;
 }
 
-/** objdump and Rizin commands, and the session a Rizin command may change. */
+/** objdump, objdiff and Rizin commands, and the session a Rizin command may change. */
 export interface ReverseEngineeringToolOptions {
   readonly service: Pick<
     ReverseEngineeringService,
-    "inspectWithObjdump" | "executeRizinCommandValidated" | "retryCleanup"
+    | "inspectWithObjdump"
+    | "diffObjectsWithObjdiff"
+    | "executeRizinCommandValidated"
+    | "retryCleanup"
   >;
   readonly session: ExternalMutationAdmission | undefined;
 }
@@ -537,7 +540,7 @@ const SERVICE_TOOL_BINDINGS = {
   // under session admission.
   sessionRecords:
     bindSessionRecordTools satisfies Bind<SessionDerivedToolOptions>,
-  // objdump inspects under analysis admission. A Rizin command may change
+  // objdump and objdiff inspect under analysis admission. A Rizin command may change
   // the bound artifact, so it runs under external-mutation admission once
   // its request is valid and earlier inspection cleanup has settled; a
   // refusal before then leaves the bound target open.
@@ -546,6 +549,11 @@ const SERVICE_TOOL_BINDINGS = {
       admission: "sdk",
       run: (input, options) =>
         service.inspectWithObjdump(input, options, retention),
+    },
+    diff_objects_with_objdiff: {
+      admission: "sdk",
+      run: (input, options) =>
+        service.diffObjectsWithObjdiff(input, options, retention),
     },
     execute_rizin_command: {
       admission: "sdk",

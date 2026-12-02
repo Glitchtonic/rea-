@@ -47,6 +47,76 @@ Captured stdout and stderr share `max_output_bytes` (CLI: `--max-output-bytes`),
 
 `inspect_with_objdump`, `rea list-objdump-architectures`, and one-shot `execute_rizin_command` accept `command_timeout_ms` (CLI: `--command-timeout-ms`). Omitted means 120000. The integer range is 1 to 2147483647. Target preflight shares one budget across stat and digest. The one-shot command receives that budget again. It applies on the next call; no restart is required. It does not raise the separately selected `max_output_bytes`, a Ghidra or Hopper startup deadline, or a debugger session deadline.
 
+## objdiff
+
+`diff_objects_with_objdiff` and `rea diff-objects-with-objdiff` run the
+caller-supplied `objdiff-cli` in its one-shot mode and capture its stdout and
+stderr as inline Evidence. REA does not install or update objdiff, and it never
+passes an option that opens objdiff's interactive viewer or runs a project's
+build command: every call passes `-o -` and a JSON format. Evidence identifies
+the command profile as `objdiff.command`. A `--version` probe that prints
+`objdiff-cli <version>` records that version; otherwise the provider name is
+assumed from `REA_OBJDIFF_COMMAND` and Evidence says so.
+
+Choose one operation:
+
+- `diff` compares two relocatable object files (ELF `.o` or COFF `.obj`, never
+  a linked executable): `target_path` is the expected result, such as code
+  split from the original program, and `base_path` is what the current source
+  compiles to. Without `base_path`, objdiff lists the target alone and no symbol
+  has a match percentage.
+- `project_diff` compares one unit of a project (`project_dir`, `unit`). objdiff
+  reads the objects that the project's `objdiff.json` names. REA reads only
+  `objdiff.json`; `objdiff.yml` and `objdiff.yaml` are not read.
+- `report` generates the project's measures for every unit; `deduplicate`
+  counts a global or weak symbol once across units and makes objdiff run
+  single-threaded.
+- `report_changes` compares two saved `report` outputs and names the units whose
+  measures differ.
+- `version` prints objdiff's version banner and compares nothing.
+
+`options` passes objdiff display and diff settings as `-c key=value`, such as
+`{"mips.instrCategory":"r5900"}` for PlayStation 2 objects. REA accepts only the
+settings in its allowlist and checks only the key and the spelling of the value
+(letters, digits and `_`, or a boolean). objdiff validates the value itself. A
+value that objdiff refuses is recorded as a refusal with reason
+`invalid_option`, empty stdout and the refusal line, and says nothing about the
+objects.
+
+Evidence binds the objects it names by SHA-256. A comparison binds the target
+as its subject and the base under `parameters.secondary_artifacts`, each with a
+digest before the run, a digest after it and whether they differ. A project
+operation binds `objdiff.json` only: the target and base objects that objdiff
+read from the project are not bound, and a changed or stale object is not
+detected. A `report_changes` call binds both report files. `max_output_bytes`
+and `command_timeout_ms` apply as they do for objdump.
+
+The result's `summary` view (`detail: "summary"`, or when the complete Evidence
+exceeds the agent result budget) reports the command's completion facts, output
+sizes and objdiff's own figures: for a diff, the symbol counts, how many are
+fully matched, partially matched, missing from the base or only in the base, and
+the worst symbols; for a report, the project measures and the worst units; for
+`report_changes`, the two measures and the changed units. `inspect_analysis_view`
+pages the rest with `{"kind":"objdiff","collection":"symbols"}` (diff and
+`project_diff`), `{"kind":"objdiff","collection":"instructions","symbol":"<name>"}`
+for the aligned instruction rows of one symbol, `units` (report) or
+`changed_units` (`report_changes`). Match percentages and instruction rows are
+objdiff's own comparison; REA does not recompute them, and a symbol matches only
+when objdiff pairs it by name.
+
+```bash
+rea diff-objects-with-objdiff diff --target-path ./target.o --base-path ./build/base.o
+rea diff-objects-with-objdiff diff --target-path ./target.o --base-path ./build/base.o --options '{"mips.instrCategory":"r5900"}'
+rea diff-objects-with-objdiff project_diff --project-dir ./game --unit main/game/player
+rea diff-objects-with-objdiff report --project-dir ./game
+rea diff-objects-with-objdiff report_changes --previous-report-path ./old.json --current-report-path ./new.json
+```
+
+Failure to launch the selected executable reports provider unavailability under
+`boundary: "provider-launch"`; recovery concerns `REA_OBJDIFF_COMMAND`, PATH and
+execution permission. `npm run verify:objdiff` runs these operations against a
+real `objdiff-cli` and clang-built MIPS, x86-64 and COFF fixtures.
+
 ## GDB
 
 Persistent GDB sessions, including the MCP workflow and one-shot `rea debug-with-gdb` CLI, are available only on Linux. REA verifies a live inferior's output descriptors through `/proc` before detaching it; it does not claim equivalent descriptor verification on macOS. Windows is also unsupported because owned Job Object cleanup can terminate debugger inferiors. On supported Linux hosts, `start_gdb_session`, `gdb_console`, `gdb_session_status`, and `close_gdb_session` manage a persistent GDB/MI session in MCP. The one-shot CLI requires a caller-selected durable TTY: `rea debug-with-gdb --inferior-tty /dev/pts/7 --executable ./program 'info files'`. The TTY must remain available after GDB exits so a detached inferior can continue writing. MCP starts GDB with `--nx --quiet --interpreter=mi3`, retries protocol initialization with MI2 when applicable and cleanup succeeds, waits for its prompt, and disables auto-loading. Optional `executable` hashes and loads an initial local file without running it; readiness requires a confirmed load. A refused load is not repeated with MI2. Pass optional `inferior_tty` to select the terminal that future inferior runs use; REA configures it before the session becomes ready and checks the exact value with GDB/MI. `gdb_session_status` reports the selected path, whether REA still considers the configuration verified, and whether invalid UTF-8 has been observed in MI bytes (`mi_invalid_utf8`) or stderr (`stderr_invalid_utf8`). Commands that can change the inferior TTY or redirect a run revoke that verification permanently for the session, so close retains GDB ownership if a live inferior remains. The complete built-in inspections `show inferior-tty` and `help inferior-tty` preserve verification; compound commands still use the conservative mutation checks. Closing a session with one live inferior and a verified TTY automatically detaches the target, which can resume execution; MCP clients receive destructive-operation annotations for this behavior. The console remains unrestricted and can run shell commands, change target state, access files, and use network in the REA process user's security context. Raw MI records and console/target/log streams are returned with Evidence. Its subject names the session and its initial file selection: `{ "kind": "session", "session_kind": "gdb", "id": <session_id>, "target": <file identity or unknown> }`. Selecting `executable` binds the initial stable file hash; omission or a physical hash failure leaves the target unknown, with the failure reason retained. `parameters.launch_provenance` preserves the original and absolute startup paths. Later console loads or attaches do not rebind this initial selection or establish the current inferior's identity; command output is retained up to the configured budget (16 MiB by default) and explicitly marked when truncated. A single console, target or log record over the 16 MiB MI line limit is dropped and the command is marked truncated, while an oversized result or async record still stops the session. GDB startup waits 10000 ms with no runtime override. Each MI command defaults to 120000 ms; its deadline, command-output budget, session capacity and pending-command queue use the [shared debugger launch settings](#debugger-launch-settings). `command_timeout_ms` does not change a persistent debugger session.
@@ -492,6 +562,6 @@ generation error.
 
 ## Configuration and coverage
 
-The optional `REA_OBJDUMP_COMMAND`, `REA_GDB_COMMAND`, and `REA_RIZIN_COMMAND` values select executable names or paths; otherwise REA searches `PATH`. On Windows, REA searches `PATH` and `PATHEXT` for a bare objdump or Rizin name itself and refuses with `capability_unavailable` (`boundary: "provider-lookup"`) when it is not found, rather than letting Windows also search the current directory. Values are passed directly to process spawning, not expanded as shell command lines. A host executable launch refusal preserves the selected command and host error code, with recovery through the corresponding command setting, PATH, or execute/search permissions. GDB does not retry that refusal with MI2; its MI2 fallback applies to protocol initialization failures. Provider versions and capabilities remain unknown until observed from the installed tool and verified in the corresponding real-provider lane. The Rizin version that Evidence records is the installed tool's `-v` banner, described above; it is an observation, not lane verification.
+The optional `REA_OBJDUMP_COMMAND`, `REA_OBJDIFF_COMMAND`, `REA_GDB_COMMAND`, and `REA_RIZIN_COMMAND` values select executable names or paths; otherwise REA searches `PATH`. On Windows, REA searches `PATH` and `PATHEXT` for a bare objdump, objdiff or Rizin name itself and refuses with `capability_unavailable` (`boundary: "provider-lookup"`) when it is not found, rather than letting Windows also search the current directory. Values are passed directly to process spawning, not expanded as shell command lines. A host executable launch refusal preserves the selected command and host error code, with recovery through the corresponding command setting, PATH, or execute/search permissions. GDB does not retry that refusal with MI2; its MI2 fallback applies to protocol initialization failures. Provider versions and capabilities remain unknown until observed from the installed tool and verified in the corresponding real-provider lane. The Rizin version that Evidence records is the installed tool's `-v` banner, described above; it is an observation, not lane verification.
 
 Provider capture limits are separate from the MCP response budget. A result that fits the provider limit may still exceed the default 10 MiB MCP response budget and return a transport `resource_constraint`. Configure `REA_MCP_MAX_RESPONSE_BYTES` to match a larger client receive buffer when that client supports one; otherwise use retained Evidence/export or complete CLI JSON output. See [MCP response limits](reference/mcp-contracts.md#tool-results).

@@ -195,6 +195,32 @@ const pathRequests: readonly [string, Record<string, unknown>][] = [
   ["extract_firmware", { path: "/tmp/firmware.bin", output_directory: nul }],
   ["inspect_plist", { path: nul }],
   ["inspect_with_objdump", { path: nul, operation: "file_headers" }],
+  ["diff_objects_with_objdiff", { operation: "diff", target_path: nul }],
+  [
+    "diff_objects_with_objdiff",
+    { operation: "diff", target_path: "/tmp/target.o", base_path: nul },
+  ],
+  [
+    "diff_objects_with_objdiff",
+    { operation: "project_diff", project_dir: nul, unit: "main/unit" },
+  ],
+  ["diff_objects_with_objdiff", { operation: "report", project_dir: nul }],
+  [
+    "diff_objects_with_objdiff",
+    {
+      operation: "report_changes",
+      previous_report_path: nul,
+      current_report_path: "/tmp/current.json",
+    },
+  ],
+  [
+    "diff_objects_with_objdiff",
+    {
+      operation: "report_changes",
+      previous_report_path: "/tmp/previous.json",
+      current_report_path: nul,
+    },
+  ],
   ["execute_rizin_command", { path: nul, command: "iI" }],
   ...[
     { kind: "function", name: "main\0suffix" },

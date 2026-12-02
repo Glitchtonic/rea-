@@ -1112,6 +1112,7 @@ it("keeps independent native sessions discoverable without an unrelated binary t
     "rizin_debug_session_status",
     "close_rizin_debug_session",
     "inspect_with_objdump",
+    "diff_objects_with_objdiff",
     "execute_rizin_command",
   ]) {
     expect(
@@ -1150,6 +1151,30 @@ it("reports standalone reverse-engineering tools unavailable when launch failure
     reason: "available",
     remediation: null,
   });
+});
+
+it("reports objdiff unavailable on its own when its launch failure is observed", () => {
+  const repair =
+    "Set REA_OBJDIFF_COMMAND to an installed objdiff-cli executable.";
+  const entries = buildCapabilityInventory(status(), {
+    ...enabledPolicy,
+    commandProviderFailures: {
+      diff_objects_with_objdiff: {
+        reason: "Could not launch selected objdiff executable",
+        remediation: repair,
+      },
+    },
+  });
+  expect(
+    entries.find((entry) => entry.name === "diff_objects_with_objdiff"),
+  ).toMatchObject({
+    available: false,
+    reason: "provider_unavailable",
+    remediation: repair,
+  });
+  expect(
+    entries.find((entry) => entry.name === "inspect_with_objdump"),
+  ).toMatchObject({ available: true, reason: "available" });
 });
 
 it.each(["darwin", "linux", "win32"] as const)(

@@ -107,11 +107,17 @@ import {
 } from "../../windows/WindowsOwnedProcess.js";
 import { absoluteCallerPath } from "../../filesystem/callerPath.js";
 import { parseAnalysisInput } from "../AnalysisInput.js";
+import {
+  objdiffArtifacts,
+  type SecondaryArtifactRequest,
+} from "./ObjdiffArtifacts.js";
+import { objdiffInputSchema } from "../../domain/objdiff.js";
 import { analysisErrorWithCancellation } from "../../domain/analysisErrorCancellation.js";
 import { errorMessage } from "../../kernel/errorMessage.js";
 
 export type ReverseEngineeringOperation =
   | "inspect_with_objdump"
+  | "diff_objects_with_objdiff"
   | "execute_rizin_command";
 
 export interface CommandProviderLaunchFailure {
@@ -218,10 +224,21 @@ interface ReverseCommandObservation {
   readonly operation: ReverseEngineeringOperation;
   readonly profile: ReverseEngineeringProviderCommand;
   readonly path: string | undefined;
+  /** The request field that selected `path`; named by input refusals. Default `path`. */
+  readonly pathField?: string;
+  /** Further local files the command reads that Evidence binds with their digests. */
+  readonly secondaryArtifacts?: readonly SecondaryArtifactRequest[];
   readonly parameters: Readonly<Record<string, JsonValue>>;
   readonly signal: AbortSignal | undefined;
   readonly timeoutMs: number;
   readonly outputBudgetBytes: number;
+}
+
+/** A secondary artifact as it stood before the command ran. */
+interface BoundSecondaryArtifact {
+  readonly role: string;
+  readonly path: string;
+  readonly sha256: string;
 }
 
 /** A configured command the host search did not find; nothing was launched. */
@@ -524,6 +541,64 @@ export class ReverseEngineeringService {
     return service.summarizeRetainedAnalysis(observed.value, retention);
   }
 
+  async diffObjectsWithObjdiff(
+    rawInput: unknown,
+    options: { readonly signal?: AbortSignal } = {},
+    retention: AnalysisViewRetention = {
+      evidenceById: undefined,
+      recordEvidence: undefined,
+    },
+  ): Promise<Result<Evidence, AnalysisError>> {
+    const parsed = parseAnalysisInput(
+      "diff_objects_with_objdiff",
+      rawInput,
+      objdiffInputSchema,
+    );
+    if (!parsed.ok) return parsed;
+    const {
+      detail,
+      command_timeout_ms: commandTimeoutMs,
+      max_output_bytes: maxOutputBytes,
+      ...input
+    } = parsed.value;
+    if (detail === "summary") {
+      const ready = requireAnalysisViewRetention(
+        "diff_objects_with_objdiff",
+        retention,
+      );
+      if (!ready.ok) return ready;
+    }
+    const selection = this.#commands.objdiff(input);
+    const artifacts = objdiffArtifacts(input);
+    let parameters: Readonly<Record<string, JsonValue>> = input;
+    if (commandTimeoutMs !== undefined)
+      parameters = { ...parameters, command_timeout_ms: commandTimeoutMs };
+    if (maxOutputBytes !== undefined)
+      parameters = { ...parameters, max_output_bytes: maxOutputBytes };
+    const observed = await this.#observe({
+      operation: "diff_objects_with_objdiff",
+      selection,
+      path: artifacts.primary?.path,
+      ...(artifacts.primary === undefined
+        ? {}
+        : { pathField: artifacts.primary.field }),
+      secondaryArtifacts: artifacts.secondary,
+      parameters,
+      signal: options.signal,
+      timeoutMs: commandTimeoutMs ?? DEFAULT_REVERSE_COMMAND_TIMEOUT_MS,
+      outputBudgetBytes: maxOutputBytes ?? DEFAULT_REVERSE_COMMAND_OUTPUT_BYTES,
+    });
+    if (!observed.ok || detail !== "summary") return observed;
+    const service = await import("../analysisView/AnalysisViewService.js");
+    if (options.signal?.aborted)
+      return err(
+        cancelledBy("diff_objects_with_objdiff", options.signal, {
+          partialObservation: observed.value,
+        }),
+      );
+    return service.summarizeRetainedAnalysis(observed.value, retention);
+  }
+
   executeRizinCommand(
     rawInput: unknown,
     options: { readonly signal?: AbortSignal } = {},
@@ -606,7 +681,7 @@ export class ReverseEngineeringService {
             },
             {
               retryable: true,
-              remediationAction: `Wait for active objdump or rizin work to finish, then retry, or lower max_output_bytes to fit the ${String(MAX_ACTIVE_CAPTURE_BYTES)}-byte aggregate capture admission. This live capacity has no runtime override; command_timeout_ms does not raise it. No restart is required.`,
+              remediationAction: `Wait for active objdump, objdiff or rizin work to finish, then retry, or lower max_output_bytes to fit the ${String(MAX_ACTIVE_CAPTURE_BYTES)}-byte aggregate capture admission. This live capacity has no runtime override; command_timeout_ms does not raise it. No restart is required.`,
             },
           ),
         ),
@@ -671,71 +746,45 @@ export class ReverseEngineeringService {
     try {
       if (absolutePath !== undefined) digest = await hash(absolutePath);
     } catch (cause) {
-      const code = commandFailureCode(cause);
-      if (preflightCancelled(signal, cause, code))
-        return err(
-          cancelledBy(
-            operation,
-            carriedReason(callerCancellationCause(signal, cause)),
-          ),
-        );
-      if (code === "EACCES" || code === "EPERM") {
-        const deniedPath = absolutePath === undefined ? command : absolutePath;
-        return err(
-          new AnalysisAccessDeniedError(operation, deniedPath, code, {
-            cause,
-          }),
-        );
-      }
-      if (code === "ETIMEDOUT")
-        return err(
-          new AnalysisTimeoutError(operation, timeoutMs, {
-            cause,
-            ...reverseCommandTimeoutGuidance(provider, timeoutMs),
-          }),
-        );
-      if (
-        code !== "ENOENT" &&
-        code !== "ENOTDIR" &&
-        code !== "EINVAL" &&
-        code !== "ELOOP" &&
-        code !== "ENAMETOOLONG"
-      ) {
-        if (cause instanceof AnalysisError) return err(cause);
-        return err(
-          new ProviderAdapterError(profile.identity.id, operation, {
-            cause,
-            diagnostics: {
-              phase: "target_preflight",
-              ...(code === undefined ? {} : { system_code: code }),
-            },
-          }),
-        );
-      }
-      const targetReason =
-        code === "EINVAL"
-          ? "The selected target is not a regular file."
-          : code === "ELOOP"
-            ? "The selected target path contains a symbolic-link loop."
-            : code === "ENAMETOOLONG"
-              ? "The selected target path is too long."
-              : "The selected target was not found.";
       return err(
-        new AnalysisInputError(
+        preflightDigestFailure({
+          cause,
           operation,
-          {
-            cause,
-            userMessage: `${targetReason} Selected path: ${absolutePath}. Check the path and choose a readable regular file before retrying.`,
-          },
-          [
-            {
-              path: ["path"],
-              reason: "invalid_value",
-              message: `${targetReason}${code === undefined ? "" : ` (host error ${code})`}`,
-            },
-          ],
-        ),
+          providerId: profile.identity.id,
+          provider,
+          file: absolutePath ?? command,
+          field: request.pathField ?? "path",
+          signal,
+          timeoutMs,
+        }),
       );
+    }
+    // The other files the command reads and Evidence binds, hashed in the
+    // order the request lists them. A failure names the request field that
+    // selected the file.
+    const secondary: BoundSecondaryArtifact[] = [];
+    for (const {
+      role,
+      field,
+      path: secondaryPath,
+    } of request.secondaryArtifacts ?? []) {
+      const file = absoluteCallerPath(secondaryPath);
+      try {
+        secondary.push({ role, path: file, sha256: await hash(file) });
+      } catch (cause) {
+        return err(
+          preflightDigestFailure({
+            cause,
+            operation,
+            providerId: profile.identity.id,
+            provider,
+            file,
+            field,
+            signal,
+            timeoutMs,
+          }),
+        );
+      }
     }
     const environment = {
       ...this.#environment,
@@ -757,6 +806,11 @@ export class ReverseEngineeringService {
       ...(absolutePath === undefined || digest === undefined
         ? {}
         : { artifact_path: absolutePath, artifact_sha256: digest }),
+      ...(secondary.length === 0
+        ? {}
+        : {
+            secondary_artifacts: secondary.map((artifact) => ({ ...artifact })),
+          }),
     };
     if (!identified.ok)
       return err(identified.error.retainDiagnostics(selection));
@@ -1172,6 +1226,20 @@ export class ReverseEngineeringService {
         digestAfterTimedOut = commandFailureCode(cause) === "ETIMEDOUT";
       }
     }
+    // The same best-effort re-read for each secondary artifact: a vanished or
+    // unreadable file, or a reached deadline, leaves its post-run digest unknown.
+    const secondaryAfter: (string | null)[] = [];
+    for (const artifact of secondary) {
+      if (cleanupIncomplete) {
+        secondaryAfter.push(null);
+        continue;
+      }
+      try {
+        secondaryAfter.push(await hash(artifact.path));
+      } catch {
+        secondaryAfter.push(null);
+      }
+    }
     if (signal?.aborted && failure === undefined) {
       failure = cancelledBy(operation, signal, {
         capturedOutput: {
@@ -1271,6 +1339,18 @@ export class ReverseEngineeringService {
             "The provider command may have changed the artifact while analysis was running; pre-run and post-run digests are both reported.",
           ]
         : []),
+      ...secondary.flatMap(({ role, sha256 }, index) => {
+        const after = secondaryAfter[index];
+        return after === null || after === undefined
+          ? [
+              `The post-run digest of the ${role} artifact was not captured; changes to it during the command remain unquantified.`,
+            ]
+          : after === sha256
+            ? []
+            : [
+                `The ${role} artifact may have changed while the command was running; its pre-run and post-run digests are both reported.`,
+              ];
+      }),
       ...(absolutePath !== undefined && digestAfter === null
         ? [
             cleanupIncomplete
@@ -1294,7 +1374,7 @@ export class ReverseEngineeringService {
         parameters: {
           ...(absolutePath === undefined
             ? {
-                operation: "architectures",
+                operation: parameters.operation ?? "architectures",
                 ...(typeof parameters.max_output_bytes === "number"
                   ? { max_output_bytes: parameters.max_output_bytes }
                   : {}),
@@ -1303,6 +1383,18 @@ export class ReverseEngineeringService {
                   : {}),
               }
             : parameters),
+          ...(secondary.length === 0
+            ? {}
+            : {
+                secondary_artifacts: secondary.map((artifact, index) => {
+                  const after = secondaryAfter[index] ?? null;
+                  return {
+                    ...artifact,
+                    sha256_after: after,
+                    changed: after === null ? null : after !== artifact.sha256,
+                  };
+                }),
+              }),
           provider_executable: command,
           ...identification.parameters,
           command_arguments: [...args],
@@ -2258,6 +2350,85 @@ const PHYSICAL_FAILURE_CODES = new Set([
   "EBUSY",
   "ERR_PROVIDER_LAUNCH",
 ]);
+
+/**
+ * Why one input file could not be hashed before the provider ran: the mapping
+ * the target digest always used, shared with the files objdiff compares.
+ */
+const preflightDigestFailure = (context: {
+  readonly cause: unknown;
+  readonly operation: ReverseEngineeringOperation;
+  readonly providerId: string;
+  readonly provider: string;
+  /** The file that was being hashed. */
+  readonly file: string;
+  /** The request field that selected it. */
+  readonly field: string;
+  readonly signal: AbortSignal | undefined;
+  readonly timeoutMs: number;
+}): AnalysisError => {
+  const {
+    cause,
+    operation,
+    providerId,
+    provider,
+    file,
+    field,
+    signal,
+    timeoutMs,
+  } = context;
+  const code = commandFailureCode(cause);
+  if (preflightCancelled(signal, cause, code))
+    return cancelledBy(
+      operation,
+      carriedReason(callerCancellationCause(signal, cause)),
+    );
+  if (code === "EACCES" || code === "EPERM")
+    return new AnalysisAccessDeniedError(operation, file, code, { cause });
+  if (code === "ETIMEDOUT")
+    return new AnalysisTimeoutError(operation, timeoutMs, {
+      cause,
+      ...reverseCommandTimeoutGuidance(provider, timeoutMs),
+    });
+  if (
+    code !== "ENOENT" &&
+    code !== "ENOTDIR" &&
+    code !== "EINVAL" &&
+    code !== "ELOOP" &&
+    code !== "ENAMETOOLONG"
+  ) {
+    if (cause instanceof AnalysisError) return cause;
+    return new ProviderAdapterError(providerId, operation, {
+      cause,
+      diagnostics: {
+        phase: "target_preflight",
+        ...(code === undefined ? {} : { system_code: code }),
+      },
+    });
+  }
+  const targetReason =
+    code === "EINVAL"
+      ? "The selected target is not a regular file."
+      : code === "ELOOP"
+        ? "The selected target path contains a symbolic-link loop."
+        : code === "ENAMETOOLONG"
+          ? "The selected target path is too long."
+          : "The selected target was not found.";
+  return new AnalysisInputError(
+    operation,
+    {
+      cause,
+      userMessage: `${targetReason} Selected path: ${file}. Check the path and choose a readable regular file before retrying.`,
+    },
+    [
+      {
+        path: [field],
+        reason: "invalid_value",
+        message: `${targetReason}${code === undefined ? "" : ` (host error ${code})`}`,
+      },
+    ],
+  );
+};
 
 /**
  * A late abort does not replace a recognized physical failure. Other rejections

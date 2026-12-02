@@ -47,6 +47,7 @@ import { projectBatchDecompileView } from "./batchDecompileView.js";
 import { projectGpuCodeObjectsView } from "./gpuCodeObjectsView.js";
 import { projectModelArtifactView } from "./modelArtifactView.js";
 import { projectCommandObservationView } from "./commandObservationView.js";
+import { projectObjdiffView } from "./objdiffView.js";
 import { projectFridaSessionStatusView } from "./fridaSessionStatusView.js";
 import { projectGoBinaryView } from "./goBinaryView.js";
 import { projectRustBinaryView } from "./rustBinaryView.js";
@@ -232,6 +233,7 @@ const retainedViewProjectors = new Map<string, RetainedViewProjector>([
   retain("frida_session_status", projectFridaSessionStatusView),
   retain("gdb_console", projectCommandObservationView),
   retain("inspect_with_objdump", projectCommandObservationView),
+  retain("diff_objects_with_objdiff", projectObjdiffView),
   retain("inspect_go_binary", projectGoBinaryView),
   retain("inspect_rust_binary", projectRustBinaryView),
   ...NATIVE_INVENTORY_OPERATIONS.map((operation) =>

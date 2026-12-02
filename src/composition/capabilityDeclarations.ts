@@ -103,6 +103,7 @@ import {
 import { MODEL_ARTIFACT_PROVIDER_IDENTITY } from "../model/ModelArtifactProviderIdentity.js";
 import { NATIVE_MACOS_PROVIDER_IDENTITY } from "../native/NativeMacosProviderIdentity.js";
 import { PWNTOOLS_PROVIDER_IDENTITY } from "../native/pwntools/PwntoolsProviderIdentity.js";
+import { OBJDIFF_PROVIDER_IDENTITY } from "../objdiff/ObjdiffProviderIdentity.js";
 import { OBJDUMP_PROVIDER_IDENTITY } from "../objdump/ObjdumpProviderIdentity.js";
 import { PCAP_PROVIDER_IDENTITY } from "../pcap/PcapProviderIdentity.js";
 import { NUGET_NUPKG_PROVIDER_IDENTITY } from "../nuget/NugetNupkgProviderIdentity.js";
@@ -610,6 +611,7 @@ export const CAPABILITY_DECLARATIONS = {
   reverseEngineering: {
     providers: [
       providerBinding(OBJDUMP_PROVIDER_IDENTITY, ["inspect_with_objdump"]),
+      providerBinding(OBJDIFF_PROVIDER_IDENTITY, ["diff_objects_with_objdiff"]),
       providerBinding(RIZIN_PROVIDER_IDENTITY, ["execute_rizin_command"]),
     ],
   },

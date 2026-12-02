@@ -225,6 +225,41 @@ const inputCases = (
       },
     ),
     ...standaloneAnalysisCases(absolute, relative),
+    pathCase(
+      "diff_objects_with_objdiff",
+      "target_path",
+      { operation: "diff", target_path: absolute },
+      { operation: "diff", target_path: relative },
+    ),
+    pathCase(
+      "diff_objects_with_objdiff",
+      "base_path",
+      { operation: "diff", target_path: absolute, base_path: absolute },
+      { operation: "diff", target_path: absolute, base_path: relative },
+    ),
+    pathCase(
+      "diff_objects_with_objdiff",
+      "project_dir",
+      { operation: "report", project_dir: absolute },
+      { operation: "report", project_dir: relative },
+    ),
+    ...["previous_report_path", "current_report_path"].map((field) =>
+      pathCase(
+        "diff_objects_with_objdiff",
+        field,
+        {
+          operation: "report_changes",
+          previous_report_path: absolute,
+          current_report_path: absolute,
+        },
+        {
+          operation: "report_changes",
+          previous_report_path: absolute,
+          current_report_path: absolute,
+          [field]: relative,
+        },
+      ),
+    ),
     ...["executable_path", "application_path", "application_root"].map(
       (field) =>
         pathCase(
@@ -376,6 +411,29 @@ it("rejects unpaired surrogates through in-memory MCP handlers", async () => {
             reason: "invalid_format",
             expected: "regex",
             message: "Symbol must be well-formed Unicode.",
+          },
+        ],
+      },
+    });
+    // A project unit name shares the rule.
+    const unit = await client.callTool({
+      name: "diff_objects_with_objdiff",
+      arguments: {
+        operation: "project_diff",
+        project_dir: absolute,
+        unit: "main\ud800",
+      },
+    });
+    expect(unit.isError).toBe(true);
+    expect(parseMcpToolError(unit).error).toMatchObject({
+      code: "invalid_request",
+      details: {
+        issues: [
+          {
+            path: ["unit"],
+            reason: "invalid_format",
+            expected: "regex",
+            message: "Unit name must be well-formed Unicode.",
           },
         ],
       },

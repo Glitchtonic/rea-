@@ -265,6 +265,21 @@ Synthetic producer regressions run independently:
 npm run test:focused -- tests/boundary/process/jadxIntegration.test.ts tests/boundary/process/androidAnalysisMcp.test.ts tests/boundary/process/androidMappingMcp.test.ts
 ```
 
+## objdiff comparison
+
+`npm run verify:objdiff` exercises `diff_objects_with_objdiff` against a real
+`objdiff-cli` (`REA_OBJDIFF_COMMAND` or PATH) through stdio MCP and the CLI. It
+needs clang with MIPS (`mipsel-linux-gnu`), x86-64 ELF and `x86_64-pc-windows-msvc`
+COFF targets and builds every fixture at run time; nothing is downloaded and no
+fixture is executed. It checks the version banner, MIPS match percentages and
+the `mips.instrCategory=r5900` option, an identical pair, a target listed
+alone, a refused option value, a refused linked file, a missing base object
+named by its request field, x86-64 ELF and COFF, `project_diff` against a
+two-unit `objdiff.json`, `report`, `report_changes`, the summary and paged
+`objdiff` views, CLI and MCP agreement on stdout, and that the inputs are
+unchanged. A missing `objdiff-cli` or clang names the missing command and stops
+before any check.
+
 ## Apktool resource decoding
 
 `npm run verify:apktool -- --apk PATH` exercises both Apktool operations

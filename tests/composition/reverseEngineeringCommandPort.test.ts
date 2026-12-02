@@ -39,6 +39,9 @@ it("uses provider profiles supplied through the application port", async () => {
           },
           environmentOverrides: { INJECTED_PROFILE: "yes" },
         }),
+      objdiff: () => {
+        throw new Error("objdiff is not used by this fixture");
+      },
       rizin: () =>
         ok({
           executable: "injected-rizin",
@@ -87,6 +90,9 @@ it("does not reintroduce ambient variables absent from the captured provider env
           },
           environmentOverrides: { PROFILE_VALUE: "explicit" },
         }),
+      objdiff: () => {
+        throw new Error("objdiff is not used by this fixture");
+      },
       rizin: () =>
         ok({
           executable: "captured-rizin",
@@ -129,6 +135,9 @@ it("projects missing and non-file objdump targets with actionable path reasons",
             version: null,
           },
         }),
+      objdiff: () => {
+        throw new Error("objdiff is not used by this fixture");
+      },
       rizin: ({ path }) =>
         ok({
           executable: "unused-rizin",
@@ -205,6 +214,9 @@ it("keeps target preflight I/O failures out of invalid-input classification", as
             version: null,
           },
         }),
+      objdiff: () => {
+        throw new Error("objdiff is not used by this fixture");
+      },
       rizin: () =>
         ok({
           executable: "unused-rizin",
@@ -271,6 +283,9 @@ it.each([
               version: null,
             },
           }),
+        objdiff: () => {
+          throw new Error("objdiff is not used by this fixture");
+        },
         rizin: () =>
           ok({
             executable: "unused-rizin",
@@ -386,7 +401,11 @@ it("reports a launch refusal with the repair the command port names", async () =
     identity: { id: "test.fixture", name: "Fixture", version: null },
   };
   const service = new ReverseEngineeringService({
-    commands: { objdump: () => ok(profile), rizin: () => ok(profile) },
+    commands: {
+      objdump: () => ok(profile),
+      objdiff: () => ok(profile),
+      rizin: () => ok(profile),
+    },
     processes: {
       lookup: findsNoExecutable,
       runOwned: async (spawn) => {
