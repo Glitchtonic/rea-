@@ -379,6 +379,8 @@ const ARGV_SATISFYING_RULES: Readonly<
   "search-bytes": { pattern: "41 ??" },
   "cutter-command": { sessionId: "00000000-0000-4000-8000-000000000001" },
   "inspect-native-data-type": { type: "/struct" },
+  // The first operation, diff, compares an object file.
+  "diff-objects-with-objdiff": { targetPath: "target.o" },
   "capture-native-ui-scenario": {
     steps: '[{"kind":"wait","milliseconds":0}]',
   },

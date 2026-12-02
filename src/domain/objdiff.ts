@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { commandEvidenceDetailSchema } from "./commandObservation.js";
-import { localPathStringSchema } from "./localPath.js";
+import { absoluteLocalPathStringSchema } from "./localPath.js";
 import { commandExecutionFields } from "./reverseEngineering.js";
 import { rejectUnpairedSurrogates } from "./stringPatterns.js";
 
@@ -72,12 +72,12 @@ const objdiffOptionsSchema = z
   );
 
 const objectPathSchema = (what: string) =>
-  localPathStringSchema.describe(
+  absoluteLocalPathStringSchema.describe(
     `${what} Local relocatable object file (ELF .o or COFF .obj), never a linked executable.`,
   );
 
-const projectDirSchema = localPathStringSchema.describe(
-  "Local project directory whose objdiff.json (objdiff.yml and objdiff.yaml are not read) lists the units. Relative target_path and base_path entries resolve against it. REA never runs the project's build: the objects must already exist.",
+const projectDirSchema = absoluteLocalPathStringSchema.describe(
+  "Local project directory whose objdiff.json (objdiff.yml and objdiff.yaml are not read) lists the units. Relative object paths listed in objdiff.json resolve against it. REA never runs the project's build: the objects must already exist.",
 );
 
 const diffInputSchema = z.strictObject({
@@ -126,10 +126,10 @@ const reportInputSchema = z.strictObject({
 
 const reportChangesInputSchema = z.strictObject({
   operation: z.literal("report_changes"),
-  previous_report_path: localPathStringSchema.describe(
+  previous_report_path: absoluteLocalPathStringSchema.describe(
     "Local JSON report saved earlier from the report operation.",
   ),
-  current_report_path: localPathStringSchema.describe(
+  current_report_path: absoluteLocalPathStringSchema.describe(
     "Local JSON report saved later from the report operation.",
   ),
   ...commandExecutionFields,
