@@ -76,27 +76,8 @@ const readCommandObservation = createAnalysisViewResultReader(
   commandObservationSchema,
 );
 
-/** Select existing owner facts without parsing a command or its output protocol. */
-export const projectCommandObservationView = (
-  parent: AnalysisViewParent,
-  admitted: AdmittedView,
-) => {
-  const view = ownedView<SummaryAnalysisView>(admitted, "summary");
-  if (view === undefined)
-    return invalidAnalysisView("Command observations support summary views.");
-  if (
-    parent.operation !== "gdb_console" &&
-    parent.operation !== "inspect_with_objdump"
-  )
-    return err(
-      analysisViewInputError([
-        {
-          path: ["source", "operation"],
-          reason: "invalid_value",
-          message: "Unsupported command-observation operation.",
-        },
-      ]),
-    );
+/** The artifact and source context every retained command observation projects. */
+export const commandObservationContext = (parent: AnalysisViewParent) => {
   const parameters = jsonValueSchema.safeParse(parent.parameters ?? null);
   if (!parameters.success)
     return err(
@@ -120,29 +101,93 @@ export const projectCommandObservationView = (
       : subject === undefined
         ? null
         : { path: subject.path, sha256: subject.sha256 };
+  return ok({
+    parameters: parameters.data,
+    artifact,
+    shared: {
+      parent_evidence_id: parent.evidenceId,
+      parent_digest: parent.evidenceId.slice(3),
+      artifact,
+      source_provider: parent.provider ?? null,
+      source_analysis_profile_digest: parent.analysisProfile?.digest ?? null,
+      source_parameters: parameters.data,
+      limitations: boundedViewLimitations(parent),
+      unknowns: boundedViewMessages(
+        [
+          "This retained command observation does not establish current target state or global analysis coverage.",
+        ],
+        parent.evidenceId,
+        "unknowns",
+      ),
+    },
+  });
+};
+
+/**
+ * Read a retained command observation, refusing one whose recorded
+ * artifact-change flag conflicts with the digests it records.
+ */
+export const readRetainedCommandObservation = (
+  parent: AnalysisViewParent,
+  artifact: { readonly sha256: string | null } | null,
+) => {
+  const parsed = readCommandObservation(parent);
+  if (!parsed.ok) return parsed;
+  const report = parsed.value;
+  if (
+    artifact !== null &&
+    report.artifact_sha256_after !== null &&
+    report.artifact_changed !== null &&
+    report.artifact_changed !==
+      (artifact.sha256 !== report.artifact_sha256_after)
+  )
+    return err(
+      analysisViewInputError([
+        {
+          path: ["source", "normalized_result", "artifact_changed"],
+          reason: "invalid_value",
+          message:
+            "The recorded artifact-change flag conflicts with the observed digests.",
+        },
+      ]),
+    );
+  return ok(report);
+};
+
+/** Select existing owner facts without parsing a command or its output protocol. */
+export const projectCommandObservationView = (
+  parent: AnalysisViewParent,
+  admitted: AdmittedView,
+) => {
+  const view = ownedView<SummaryAnalysisView>(admitted, "summary");
+  if (view === undefined)
+    return invalidAnalysisView("Command observations support summary views.");
+  if (
+    parent.operation !== "gdb_console" &&
+    parent.operation !== "inspect_with_objdump"
+  )
+    return err(
+      analysisViewInputError([
+        {
+          path: ["source", "operation"],
+          reason: "invalid_value",
+          message: "Unsupported command-observation operation.",
+        },
+      ]),
+    );
+  const context = commandObservationContext(parent);
+  if (!context.ok) return context;
+  const { parameters, artifact } = context.value;
   const shared = {
     kind: "summary" as const,
     view,
-    parent_evidence_id: parent.evidenceId,
-    parent_digest: parent.evidenceId.slice(3),
-    artifact,
-    source_provider: parent.provider ?? null,
-    source_analysis_profile_digest: parent.analysisProfile?.digest ?? null,
-    source_parameters: parameters.data,
+    ...context.value.shared,
     coverage: completeWithinViewCoverage(1),
-    limitations: boundedViewLimitations(parent),
-    unknowns: boundedViewMessages(
-      [
-        "This retained command observation does not establish current target state or global analysis coverage.",
-      ],
-      parent.evidenceId,
-      "unknowns",
-    ),
   };
   if (parent.operation === "gdb_console") {
     const parsed = readGdbCommandResult(parent);
     if (!parsed.ok) return parsed;
-    const selection = parameters.data;
+    const selection = parameters;
     if (
       isRecord(selection) &&
       typeof selection.command === "string" &&
@@ -176,27 +221,9 @@ export const projectCommandObservationView = (
       },
     });
   }
-  const parsed = readCommandObservation(parent);
+  const parsed = readRetainedCommandObservation(parent, artifact);
   if (!parsed.ok) return parsed;
-  const report = parsed.value;
-  if (
-    artifact !== null &&
-    report.artifact_sha256_after !== null &&
-    report.artifact_changed !== null &&
-    report.artifact_changed !==
-      (artifact.sha256 !== report.artifact_sha256_after)
-  )
-    return err(
-      analysisViewInputError([
-        {
-          path: ["source", "normalized_result", "artifact_changed"],
-          reason: "invalid_value",
-          message:
-            "The recorded artifact-change flag conflicts with the observed digests.",
-        },
-      ]),
-    );
-  const { stdout, stderr, ...facts } = report;
+  const { stdout, stderr, ...facts } = parsed.value;
   return ok({
     ...shared,
     parent_operation: "inspect_with_objdump" as const,

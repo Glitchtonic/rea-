@@ -1,6 +1,7 @@
 import type { CommandRejection } from "../../domain/commandObservation.js";
 import type { EvidenceProvider } from "../../domain/evidence.js";
 import type { Result } from "../../domain/result.js";
+import type { ObjdiffSelection } from "../../domain/objdiff.js";
 import type {
   ObjdumpSelection,
   ProviderVersionProbe,
@@ -58,5 +59,6 @@ export type ReverseEngineeringCommandSelection = Result<
 /** Provider-specific command construction stays outside the application layer. */
 export interface ReverseEngineeringCommandPort {
   objdump(input: ObjdumpSelection): ReverseEngineeringCommandSelection;
+  objdiff(input: ObjdiffSelection): ReverseEngineeringCommandSelection;
   rizin(input: RizinInput): ReverseEngineeringCommandSelection;
 }

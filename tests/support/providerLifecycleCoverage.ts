@@ -138,6 +138,7 @@ const REVERSE_LAUNCH_ERRORS =
   "tests/composition/reverseProviderLaunchErrors.test.ts";
 const REVERSE_EDGE_CASES =
   "tests/composition/reverseEngineeringEdgeCases.test.ts";
+const OBJDIFF_COMMAND_TESTS = "tests/composition/objdiffCommand.test.ts";
 const SOURCE_MAP_DECODER_BOUNDARY =
   "tests/boundary/javascript/sourceMapDecoder.test.ts";
 const CDP_BROWSER_SOCKET =
@@ -900,6 +901,42 @@ export const PROVIDER_LIFECYCLE_COVERAGE: Readonly<
         test(
           "tests/boundary/providers/native/nativeCommandTermination.test.ts",
           "retains and retries every failed native command cleanup owner before launching another command",
+        ),
+      ),
+    },
+  },
+  "objdiff.command": {
+    ownership: "process",
+    stages: {
+      launch: covered(
+        test(
+          OBJDIFF_COMMAND_TESTS,
+          "reports a %s launch failure under REA_OBJDIFF_COMMAND for every operation",
+        ),
+      ),
+      handshake: ONE_SHOT,
+      operation: covered(
+        test(
+          OBJDIFF_COMMAND_TESTS,
+          "binds both objects of a comparison by digest and records the banner version",
+        ),
+      ),
+      cancel: covered(
+        test(
+          OBJDIFF_COMMAND_TESTS,
+          "preserves the caller reason when cancellation arrives after objdiff output",
+        ),
+      ),
+      cleanup: covered(
+        test(
+          OBJDIFF_COMMAND_TESTS,
+          "retains an objdiff command's unverified process owner until a later comparison stops it",
+        ),
+      ),
+      retry: covered(
+        test(
+          OBJDIFF_COMMAND_TESTS,
+          "retains an objdiff command's unverified process owner until a later comparison stops it",
         ),
       ),
     },

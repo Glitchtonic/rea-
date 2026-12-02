@@ -831,6 +831,7 @@ it.each([
   "src/rizin/RizinDebugSessionManager.ts",
   "src/cutter/CutterBridgeClient.ts",
   "src/objdump/ObjdumpCommand.ts",
+  "src/objdiff/ObjdiffCommand.ts",
   "tests/boundary/providers/GdbSessionManagerCoverage.test.ts",
   "tests/boundary/providers/GdbCommandQueue.test.ts",
   "tests/boundary/providers/RizinDebugSessionCoverage.part3.test.ts",

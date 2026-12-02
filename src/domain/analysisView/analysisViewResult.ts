@@ -294,7 +294,14 @@ import { nativeProcedureReferencesSummaryViewResultSchema } from "./summarySchem
 import { nativeValueTraceSummaryViewResultSchema } from "./summarySchemas/nativeValueTraceSummarySchema.js";
 import { debPackageSummaryViewResultSchema } from "./summarySchemas/debPackageSummarySchema.js";
 import { nugetNupkgSummaryViewResultSchema } from "./summarySchemas/nugetNupkgSummarySchema.js";
+import { commandSummaryContext } from "./commandObservationView.js";
 import { objdumpSummaryViewResultSchema } from "./summarySchemas/objdumpSummarySchema.js";
+import { objdiffSummaryViewResultSchema } from "./summarySchemas/objdiffSummarySchema.js";
+import {
+  objdiffPageContextSchema,
+  objdiffViewItemsSchema,
+  objdiffViewRequestSchema,
+} from "./objdiffView.js";
 import { ociImageLayoutSummaryViewResultSchema } from "./summarySchemas/ociImageLayoutSummarySchema.js";
 import { pcapCaptureSummaryViewResultSchema } from "./summarySchemas/pcapCaptureSummarySchema.js";
 import {
@@ -405,6 +412,7 @@ export {
   nativeProcedureReferencesSummaryViewResultSchema,
   nativeValueTraceSummaryViewResultSchema,
   nugetNupkgSummaryViewResultSchema,
+  objdiffSummaryViewResultSchema,
   objdumpSummaryViewResultSchema,
   ociImageLayoutSummaryViewResultSchema,
   pcapCaptureSummaryViewResultSchema,
@@ -461,6 +469,7 @@ const viewResultBase = {
     "gdb_console",
     "frida_session_status",
     "inspect_with_objdump",
+    "diff_objects_with_objdiff",
     "inspect_desktop_application",
     "analyze_javascript_application",
     "analyze_web_bundle",
@@ -826,6 +835,7 @@ export const analysisViewResultSchema = z.discriminatedUnion("kind", [
     byteEntropySummaryViewResultSchema,
     gdbCommandSummaryViewResultSchema,
     objdumpSummaryViewResultSchema,
+    objdiffSummaryViewResultSchema,
     fridaSessionStatusSummaryViewResultSchema,
     goBinarySummaryViewResultSchema,
     rustBinarySummaryViewResultSchema,
@@ -873,6 +883,15 @@ export const analysisViewResultSchema = z.discriminatedUnion("kind", [
     vsixPackageSummaryViewResultSchema,
     ociImageLayoutSummaryViewResultSchema,
   ]),
+  z.strictObject({
+    ...viewResultBase,
+    ...commandSummaryContext,
+    kind: z.literal("objdiff"),
+    parent_operation: z.literal("diff_objects_with_objdiff"),
+    view: objdiffViewRequestSchema,
+    objdiff: objdiffPageContextSchema,
+    items: objdiffViewItemsSchema,
+  }),
   z.strictObject({
     ...viewResultBase,
     kind: z.literal("devicetree"),

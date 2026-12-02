@@ -8,6 +8,16 @@ import type {
 import { err, ok } from "../domain/result.js";
 import { ReverseEngineeringService } from "../application/reverse/ReverseEngineeringService.js";
 import {
+  objdiffCommand,
+  objdiffCommandLimitations,
+  objdiffCommandRejection,
+  OBJDIFF_VERSION_PROBE,
+} from "../objdiff/ObjdiffCommand.js";
+import {
+  OBJDIFF_COMMAND_REPAIR,
+  OBJDIFF_PROVIDER_IDENTITY,
+} from "../objdiff/ObjdiffProviderIdentity.js";
+import {
   objdumpCommand,
   objdumpCommandLimitations,
 } from "../objdump/ObjdumpCommand.js";
@@ -42,6 +52,28 @@ export const createReverseEngineeringCommandPort = (
         identity: OBJDUMP_PROVIDER_IDENTITY,
         repair: OBJDUMP_COMMAND_REPAIR,
         environmentOverrides: { DEBUGINFOD_URLS: "" },
+      },
+    ),
+  objdiff: (input) =>
+    selectCommand(
+      environment.REA_OBJDIFF_COMMAND ?? "objdiff-cli",
+      environment,
+      platform,
+      {
+        arguments: objdiffCommand(input),
+        limitations: objdiffCommandLimitations(input),
+        rejection: objdiffCommandRejection,
+        identity: OBJDIFF_PROVIDER_IDENTITY,
+        repair: OBJDIFF_COMMAND_REPAIR,
+        versionProbe: OBJDIFF_VERSION_PROBE,
+        // objdiff prints a Rust backtrace on every failure when the host sets
+        // RUST_BACKTRACE, colours its log lines and logs INFO lines by
+        // default; none belongs in the retained stderr.
+        environmentOverrides: {
+          RUST_BACKTRACE: "0",
+          NO_COLOR: "1",
+          RUST_LOG: "warn",
+        },
       },
     ),
   rizin: (input) =>

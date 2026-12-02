@@ -96,6 +96,11 @@ export const TOOL_EXAMPLE_OVERRIDES: Readonly<
     path: "/tmp/program",
     operation: "disassemble",
   },
+  diff_objects_with_objdiff: {
+    operation: "diff",
+    target_path: "/tmp/target.o",
+    base_path: "/tmp/base.o",
+  },
   execute_rizin_command: { path: "/tmp/program", command: "iI" },
   list_frida_devices: {},
   list_frida_processes: { device_id: "local" },

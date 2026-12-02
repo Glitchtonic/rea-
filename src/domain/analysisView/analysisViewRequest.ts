@@ -41,6 +41,7 @@ import { protobufViewRequestSchema } from "./protobufCaptureView.js";
 import { nativeInventoryViewRequestSchema } from "./nativeInventoryView.js";
 import { evidenceJsonViewRequestSchema } from "./evidenceJsonView.js";
 import { byteEntropyViewRequestSchema } from "./byteEntropyView.js";
+import { objdiffViewRequestSchema } from "./objdiffView.js";
 
 import {
   evidenceFileReferenceSchema,
@@ -102,6 +103,7 @@ export const analysisViewRequestSchema = z.discriminatedUnion("kind", [
   recordedArrayViewSchema,
   evidenceJsonViewRequestSchema,
   byteEntropyViewRequestSchema,
+  objdiffViewRequestSchema,
   devicetreeViewRequestSchema,
   espNvsViewRequestSchema,
   firmwareVectorTableViewRequestSchema,

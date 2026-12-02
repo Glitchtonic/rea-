@@ -39,7 +39,11 @@ it.each([false, true])(
       identity: { id: "fixture", name: "fixture", version: null },
     };
     const service = new ReverseEngineeringService({
-      commands: { objdump: () => ok(profile), rizin: () => ok(profile) },
+      commands: {
+        objdump: () => ok(profile),
+        objdiff: () => ok(profile),
+        rizin: () => ok(profile),
+      },
       processes: {
         lookup: findsNoExecutable,
         runOwned: async () => {
@@ -78,7 +82,11 @@ it("keeps the owned producer cancellation reason authoritative", async () => {
     identity: { id: "fixture", name: "fixture", version: null },
   };
   const service = new ReverseEngineeringService({
-    commands: { objdump: () => ok(profile), rizin: () => ok(profile) },
+    commands: {
+      objdump: () => ok(profile),
+      objdiff: () => ok(profile),
+      rizin: () => ok(profile),
+    },
     processes: {
       lookup: findsNoExecutable,
       runOwned: async () => {
@@ -132,6 +140,9 @@ it.each([
               version: null,
             },
           }),
+        objdiff: () => {
+          throw new Error("objdiff is not used by this fixture");
+        },
         rizin: () =>
           ok({
             executable: "unused-rizin",

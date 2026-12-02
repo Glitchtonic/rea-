@@ -46,7 +46,11 @@ it.each(["objdump", "rizin"] as const)(
       },
     };
     const service = new ReverseEngineeringService({
-      commands: { objdump: () => ok(profile), rizin: () => ok(profile) },
+      commands: {
+        objdump: () => ok(profile),
+        objdiff: () => ok(profile),
+        rizin: () => ok(profile),
+      },
     });
     const inspect = (max_output_bytes: number) =>
       provider === "objdump"

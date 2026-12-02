@@ -50,7 +50,8 @@ const reverseCommandTimeoutSchema = timerDurationMsSchema
     "Wall-clock budget in milliseconds. Target preflight shares one budget across stat and digest, and the one-shot command receives that budget again (default 120000 each). Omitted means 120000. Applies on the next call. Output admission is separately controlled by max_output_bytes; does not raise Ghidra or Hopper startup deadlines or debugger session deadlines.",
   );
 
-const commandExecutionFields = {
+/** One-shot command controls shared by every provider-backed command tool. */
+export const commandExecutionFields = {
   command_timeout_ms: reverseCommandTimeoutSchema,
   max_output_bytes: reverseCommandOutputBytesSchema,
 };

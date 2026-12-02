@@ -14,9 +14,10 @@ export const commandRefusalSchema = z
         "wrong_argument_count",
         "invalid_statement",
         "parse_failure",
+        "invalid_option",
       ])
       .describe(
-        "unknown_command: the named command does not exist. wrong_argument_count: the named command received the wrong number of arguments. invalid_statement: the provider could not execute a statement. parse_failure: the provider could not parse the input.",
+        "unknown_command: the named command does not exist. wrong_argument_count: the named command received the wrong number of arguments. invalid_statement: the provider could not execute a statement. parse_failure: the provider could not parse the input. invalid_option: the provider refused a configuration value before it ran.",
       ),
     command: z
       .string()
@@ -27,7 +28,7 @@ export const commandRefusalSchema = z
     line: z.string().describe("The provider's refusal line from stderr."),
   })
   .describe(
-    "The provider refused the command after starting it; statements after the refused one did not run.",
+    "The provider refused the command after starting it; anything the command would have done after the refused part did not run.",
   );
 export type CommandRefusal = z.infer<typeof commandRefusalSchema>;
 

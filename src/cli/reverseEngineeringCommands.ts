@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localPathStringSchema } from "../domain/localPath.js";
 import type { Logger } from "pino";
+import { OBJDIFF_PROVIDER_IDENTITY } from "../objdiff/ObjdiffProviderIdentity.js";
 import { OBJDUMP_PROVIDER_IDENTITY } from "../objdump/ObjdumpProviderIdentity.js";
 import { RIZIN_PROVIDER_IDENTITY } from "../rizin/RizinProviderIdentity.js";
 
@@ -17,6 +18,7 @@ import type { Result } from "../domain/result.js";
 import { ok } from "../domain/result.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
 import { OBJDUMP_ARTIFACT_OPERATIONS } from "../domain/reverseEngineering.js";
+import { OBJDIFF_OPERATIONS } from "../domain/objdiff.js";
 import { logCliCommand } from "../cliLogging.js";
 import { registerCliCommand } from "./commandRegistry.js";
 import type { CliInstance } from "./types.js";
@@ -57,14 +59,19 @@ const executeWithCleanup = async (
   service: ReverseEngineeringService,
   signal: AbortSignal,
   execute: () => Promise<Result<Evidence, AnalysisError>>,
-  operation: "inspect_with_objdump" | "execute_rizin_command",
+  operation:
+    | "inspect_with_objdump"
+    | "diff_objects_with_objdiff"
+    | "execute_rizin_command",
 ) =>
   finishAnalysisCommand(
     execute,
     service,
-    operation === "inspect_with_objdump"
-      ? OBJDUMP_PROVIDER_IDENTITY.id
-      : RIZIN_PROVIDER_IDENTITY.id,
+    {
+      inspect_with_objdump: OBJDUMP_PROVIDER_IDENTITY.id,
+      diff_objects_with_objdiff: OBJDIFF_PROVIDER_IDENTITY.id,
+      execute_rizin_command: RIZIN_PROVIDER_IDENTITY.id,
+    }[operation],
     operation,
     signal,
     undefined,
@@ -213,6 +220,72 @@ export const registerReverseEngineeringCommands = (
       evidenceDelivery: true,
     },
     inspectWithObjdump,
+  );
+  registerContractCommand(
+    cli,
+    logger,
+    contractNamed(
+      REVERSE_ENGINEERING_TOOL_CONTRACTS,
+      "diff_objects_with_objdiff",
+    ),
+    {
+      description:
+        "Compare relocatable object files, or read a project's progress report, with objdiff-cli and retain its output as Evidence; REA never runs the project's build",
+      inputBranches: { field: "operation", values: OBJDIFF_OPERATIONS },
+      positionals: ["operation"],
+      callerPaths: [
+        "target_path",
+        "base_path",
+        "project_dir",
+        "previous_report_path",
+        "current_report_path",
+      ],
+      jsonText: ["options"],
+      evidenceDelivery: true,
+      fields: {
+        operation: { description: "objdiff operation to run." },
+        target_path: {
+          description:
+            "Target object: the expected result, such as code split from the original program.",
+        },
+        base_path: {
+          description: "Base object: what the current source compiles to.",
+        },
+        project_dir: {
+          description:
+            "Project directory holding objdiff.json; its build is never run.",
+        },
+        unit: { description: "Exact unit name from objdiff.json." },
+        deduplicate: {
+          description: "Count a global or weak symbol once across units.",
+        },
+        previous_report_path: {
+          description: "Report saved earlier from the report operation.",
+        },
+        current_report_path: {
+          description: "Report saved later from the report operation.",
+        },
+      },
+    },
+    async (input, { signal, delivery }) => {
+      if (delivery === undefined)
+        throw new Error("diff_objects_with_objdiff delivers Evidence");
+      const result = await executeWithCleanup(
+        service,
+        signal,
+        () => service.diffObjectsWithObjdiff(input, { signal }),
+        "diff_objects_with_objdiff",
+      );
+      return result.ok
+        ? publishCliAnalysisEvidence(result, {
+            operation: "diff_objects_with_objdiff",
+            signal,
+            detail: delivery.detail,
+            evidenceOutput: delivery.evidenceOutput,
+            rerunRecoversResult: delivery.rerunRecoversResult,
+          })
+        : result.error;
+    },
   );
   registerContractCommand(
     cli,

@@ -448,6 +448,29 @@ it("rejects unpaired surrogates through in-memory MCP handlers", async () => {
         ],
       },
     });
+    // A project unit name shares the rule.
+    const unit = await client.callTool({
+      name: "diff_objects_with_objdiff",
+      arguments: {
+        operation: "project_diff",
+        project_dir: absolute,
+        unit: "main\ud800",
+      },
+    });
+    expect(unit.isError).toBe(true);
+    expect(parseMcpToolError(unit).error).toMatchObject({
+      code: "invalid_request",
+      details: {
+        issues: [
+          {
+            path: ["unit"],
+            reason: "invalid_format",
+            expected: "regex",
+            message: "Unit name must be well-formed Unicode.",
+          },
+        ],
+      },
+    });
     expect(firmwareCalls).toEqual([]);
   } finally {
     await close();
